@@ -10,6 +10,13 @@ const mojFilters = require('@ministryofjustice/frontend/moj/filters/all.js')()
 const basePath = '/part1/v5'
 const mojFrontendPath = path.dirname(require.resolve('@ministryofjustice/frontend'))
 const sessionDataDefaults = require('../data/session-data-defaults')
+const {
+  readUploadBatch,
+  getUploadDocuments,
+  syncUploadedFileNames,
+  addUploadBatch,
+  getUploadTableRows
+} = require('./document-upload-service')
 const originCountries = require('../data/origin-countries')
 const portOfEntryOptions = require('../data/port-of-entry-options')
 const chedPFishCommodityGroups = require('../data/commodities/ched-p-fish-commodities')
@@ -2765,6 +2772,8 @@ router.get('/upload-guidance', (req, res) => {
     data['commodity-entry-weight'] = ''
     data['uploaded-documents'] = []
     data['catch-cert-uploaded-files'] = []
+    delete data['document-upload-scroll-y']
+    delete data['document-upload-scroll-target']
   }
   res.render('part1/extraction/upload-guidance')
 })
@@ -2781,40 +2790,69 @@ router.post('/sign-in', (req, res) => {
 })
 
 // -------------------------------------------------------
-// Single document upload page for extraction prototype
+// Simulated document uploads for the extraction prototype
 // -------------------------------------------------------
+const renderDocumentUpload = (req, res, errorList = []) => {
+  const data = req.session.data
+  const uploadScrollY = data['document-upload-scroll-y']
+  const uploadScrollTarget = data['document-upload-scroll-target']
+  delete data['document-upload-scroll-y']
+  delete data['document-upload-scroll-target']
+  return res.render('part1/extraction/upload-documents', {
+    documents: getUploadTableRows(data),
+    showRemovedDocuments: req.body?.['_remove-document']
+      ? req.body['_show-removed'] === 'yes'
+      : req.query['_show-removed'] === 'yes',
+    uploadScrollY,
+    uploadScrollTarget,
+    hasErrors: errorList.length > 0,
+    errorList,
+    uploadError: errorList.find((error) => error.href === '#file-upload-1')?.text
+  })
+}
+
 router.get('/upload-documents', (req, res) => {
-  res.render('part1/extraction/upload-documents')
+  renderDocumentUpload(req, res)
 })
 
 router.post('/upload-documents', (req, res) => {
   const data = req.session.data
-  const files = getUploadedFilesFromRequest(req, 'fileUpload1')
-  const inputFileNameValue = String(req.body.fileUpload1 || '').trim()
-  const inputFileName = inputFileNameValue ? path.basename(inputFileNameValue.replace(/\\/g, '/')) : ''
-  const submittedFileNames = req.body['uploaded-document-name']
-  const retainedFileNames = (Array.isArray(submittedFileNames) ? submittedFileNames : [submittedFileNames])
-    .map((name) => String(name || '').trim())
-    .filter(Boolean)
-  const uploadedFileNames = files.map((file, index) => (
-    file.originalname || file.filename || ('uploaded-document-' + (index + 1) + '.pdf')
-  ))
-  const documentFileNames = [...new Set([
-    ...retainedFileNames,
-    ...uploadedFileNames,
-    ...(inputFileName ? [inputFileName] : [])
-  ])]
-  const uploadValidationError = 'You need to upload at least one document'
+  const documents = getUploadDocuments(data)
+  const showError = (text) => {
+    res.status(400)
+    return renderDocumentUpload(req, res, [{ text, href: '#file-upload-1' }])
+  }
+  const saveScrollPosition = (target) => {
+    const scrollY = req.body['_upload-scroll-y']
+    if (typeof scrollY === 'string' && /^\d+$/.test(scrollY) && Number.isSafeInteger(Number(scrollY))) {
+      data['document-upload-scroll-y'] = Number(scrollY)
+      data['document-upload-scroll-target'] = target
+    }
+  }
 
-  data['uploaded-documents'] = documentFileNames.map((filename) => ({ filename }))
-  data['catch-cert-uploaded-files'] = documentFileNames
+  if (req.body['_remove-document']) {
+    const index = documents.findIndex((document) => document.id === req.body['_remove-document'] && document.status !== 'removed')
+    if (index === -1) return showError('This document could not be found. Refresh the page and try again.')
+    const { id, filename, uploadedAt } = documents[index]
+    documents[index] = { id, filename, uploadedAt, status: 'removed' }
+    syncUploadedFileNames(data)
+    saveScrollPosition('documents')
+    return res.redirect('/upload-documents' + (req.body['_show-removed'] === 'yes' ? '?_show-removed=yes' : ''))
+  }
 
-  if (!documentFileNames.length) {
-    return res.render('part1/extraction/upload-documents', {
-      hasErrors: true,
-      errorList: [{ text: uploadValidationError, href: '#file-upload-1' }],
-      errorMap: { 'file-upload-1': uploadValidationError }
-    })
+  const batch = readUploadBatch(req.body)
+  if (batch.error) return showError(batch.error)
+  const result = addUploadBatch(data, batch.files, new Date(), Boolean(req.body['_upload-files']))
+  if (result.error) return showError(result.error)
+  const hasFailedUploads = result.added.some((document) => document.status === 'failed')
+  if (req.body['_upload-action'] === 'add' || hasFailedUploads) {
+    if (!result.added.length) return showError('Select at least one document to upload')
+    saveScrollPosition('upload')
+    return res.redirect('/upload-documents')
+  }
+
+  if (!documents.some((document) => document.status === 'uploaded')) {
+    return showError('Upload at least one document successfully before continuing')
   }
 
   applyExtractionVariantData(data)

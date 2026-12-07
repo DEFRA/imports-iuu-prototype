@@ -232,6 +232,10 @@ To view them in your command line run:
 npm run
 ```
 
+The start scripts set `SASS_PATH=node_modules` so Prototype Kit 14 can resolve
+MOJ Frontend's GOV.UK Sass imports. These scripts require a POSIX-compatible
+shell, such as those on macOS and Linux.
+
 ## Updating dependencies
 
 To update dependencies use [npm-check-updates](https://github.com/raineorshine/npm-check-updates):

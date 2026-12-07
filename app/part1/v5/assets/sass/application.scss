@@ -5,6 +5,8 @@
 
 // Add extra styles here
 
+@use "../../../../assets/sass/components/document-table";
+
 .notification-flow__draft-header {
   display: flex;
   align-items: center;

@@ -1,1 +1,4 @@
+@use "govuk-frontend/dist/govuk/base" with (
+  $govuk-assets-path: "/plugin-assets/govuk-frontend/dist/govuk/assets/"
+);
 @use "../../part2/v4/assets/sass/application";

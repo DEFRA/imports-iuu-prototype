@@ -1,0 +1,84 @@
+{% from "govuk/components/tag/macro.njk" import govukTag %}
+{% from "govuk/components/checkboxes/macro.njk" import govukCheckboxes %}
+
+{% macro renderDocumentTable(documents, formId, view = "upload", showRemoved = false) %}
+  {% set tableId = formId + "-documents" %}
+  {% set removedCheckbox %}
+    {{ govukCheckboxes({
+      name: "_show-removed",
+      idPrefix: tableId + "-show-removed",
+      classes: "govuk-checkboxes--small",
+      formGroup: { classes: "govuk-!-margin-bottom-0" },
+      items: [{
+        value: "yes",
+        text: "Show removed files",
+        checked: showRemoved,
+        attributes: { "data-show-removed": "", "form": "document-table-filter" }
+      }]
+    }) }}
+  {% endset %}
+  <div data-document-table-container>
+      <div class="document-table__heading">
+        <h2 class="govuk-heading-m govuk-!-margin-bottom-0">Uploaded documents</h2>
+        {{ removedCheckbox | safe }}
+      </div>
+      <noscript><button class="govuk-button govuk-button--secondary" type="submit" form="document-table-filter">Update table</button></noscript>
+    <div id="{{ tableId }}" class="document-table-scroll" role="region" aria-label="Uploaded documents" tabindex="0">
+      <table class="govuk-table document-table" data-module="moj-sortable-table">
+        <caption class="govuk-table__caption govuk-visually-hidden">Uploaded documents</caption>
+        <thead class="govuk-table__head">
+          <tr class="govuk-table__row">
+            <th scope="col" class="govuk-table__header" aria-sort="none">Document name</th>
+            <th scope="col" class="govuk-table__header" aria-sort="none">Status</th>
+            <th scope="col" class="govuk-table__header" aria-sort="none">Date uploaded</th>
+            <th scope="col" class="govuk-table__header"><span class="govuk-visually-hidden">Actions</span></th>
+          </tr>
+        </thead>
+            <tbody class="govuk-table__body">
+            {% for document in documents %}
+            <tr class="govuk-table__row"{% if document.status == "removed" %} data-removed-document{% if not showRemoved %} hidden{% endif %}{% endif %}>
+              <th scope="row" class="govuk-table__header document-table__name govuk-!-font-weight-regular" data-sort-value="{{ document.filename }}">{{ document.filename }}</th>
+              <td class="govuk-table__cell" data-sort-value="{{ document.statusLabel }}">
+                <div id="document-{{ document.id }}-status" tabindex="-1"{% if document.uploadTransitionEndsAt %} data-upload-transition-ends-at="{{ document.uploadTransitionEndsAt }}" data-upload-final-status="{{ document.statusLabel }}"{% endif %}>
+                  {% if document.uploadTransitionEndsAt %}<span data-upload-in-progress>{{ govukTag({ text: "Uploading", classes: "govuk-tag--purple" }) }}</span>{% endif %}
+                  <div data-upload-result>
+                    {{ govukTag({ text: document.statusLabel, classes: document.statusClass }) }}
+                    {% if document.failureReason %}<p class="govuk-hint govuk-!-margin-top-1 govuk-!-margin-bottom-0">{{ document.failureReason }}</p>{% endif %}
+                  </div>
+                </div>
+              </td>
+              <td class="govuk-table__cell" data-sort-value="{{ document.uploadedAtSortValue }}">
+                {% if document.uploadedAt %}<time datetime="{{ document.uploadedAt }}">{{ document.uploadedAtDisplay }}</time>{% else %}{{ document.uploadedAtDisplay }}{% endif %}
+              </td>
+              <td class="govuk-table__cell govuk-!-text-align-right">
+                {% if document.status != "removed" %}
+                  <button class="govuk-link document-table__remove" type="submit" form="document-table-filter" formmethod="post" name="_remove-document" value="{{ document.id }}">Remove<span class="govuk-visually-hidden"> {{ document.filename }}</span></button>
+                {% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+            </tbody>
+      </table>
+    </div>
+      {% set visibleDocuments = 0 %}
+      {% for document in documents %}
+        {% if document.status != "removed" %}{% set visibleDocuments = visibleDocuments + 1 %}{% endif %}
+      {% endfor %}
+      <p class="govuk-body" data-no-visible-documents{% if visibleDocuments or showRemoved %} hidden{% endif %}>No files to show.</p>
+  </div>
+  <script type="module">
+    import { SortableTable } from "{{ basePath }}/moj-assets/components/sortable-table/sortable-table.bundle.mjs"
+    const container = document.getElementById("{{ tableId }}").closest('[data-document-table-container]')
+    const table = container.querySelector('table')
+    const checkbox = container.querySelector('[data-show-removed]')
+    const emptyMessage = container.querySelector('[data-no-visible-documents]')
+    for (const status of table.querySelectorAll('[data-upload-transition-ends-at]')) {
+      status.closest('td').dataset.sortValue = 'Uploading'
+    }
+    new SortableTable(table)
+    checkbox.addEventListener('change', function () {
+      for (const row of table.querySelectorAll('[data-removed-document]')) row.hidden = !checkbox.checked
+      if (emptyMessage) emptyMessage.hidden = Array.from(table.tBodies[0].rows).some((row) => !row.hidden)
+    })
+  </script>
+{% endmacro %}
