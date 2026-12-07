@@ -65,8 +65,8 @@ test('successful uploads and removals do not show success banners', () => {
   const removed = request('POST', data, { '_remove-document': data['uploaded-documents'][0].id })
   assert.equal(removed.model.uploadNotice, undefined)
   assert.equal(data['document-upload-notice'], undefined)
-  assert.equal(removed.model.documents[0].statusLabel, 'Removed')
-  assert.equal(removed.model.showRemovedDocuments, false)
+  assert.deepEqual(removed.model.documents, [])
+  assert.deepEqual(data['uploaded-documents'], [])
   assert.deepEqual(data['catch-cert-uploaded-files'], [])
 })
 
@@ -98,7 +98,7 @@ test('successful and failed additions restore their scroll position without a su
   }
 })
 
-test('removing a document restores the scroll position and returns focus to the table', () => {
+test('removing the last document restores the scroll position and returns focus to the upload control', () => {
   for (const [value, expected] of [['540', 540], ['0', 0], ['-1', undefined], ['invalid', undefined]]) {
     const data = {}
     upload(data, [file()])
@@ -107,7 +107,7 @@ test('removing a document restores the scroll position and returns focus to the 
       '_upload-scroll-y': value
     })
     assert.equal(result.model.uploadScrollY, expected)
-    assert.equal(result.model.uploadScrollTarget, expected === undefined ? undefined : 'documents')
+    assert.equal(result.model.uploadScrollTarget, expected === undefined ? undefined : 'upload')
     assert.equal(request('GET', data).model.uploadScrollY, undefined)
   }
 })
@@ -157,14 +157,11 @@ test('duplicate filenames have distinct IDs and removing one preserves the other
   const [first, second] = structuredClone(data['uploaded-documents'])
   assert.notEqual(first.id, second.id)
   assert.equal(request('POST', data, { '_remove-document': first.id }).location, '/upload-documents')
-  assert.deepEqual(data['uploaded-documents'], [
-    { id: first.id, filename: first.filename, uploadedAt: first.uploadedAt, status: 'removed' },
-    second
-  ])
+  assert.deepEqual(data['uploaded-documents'], [second])
   assert.deepEqual(data['catch-cert-uploaded-files'], ['catch.pdf'])
-  assert.equal(request('GET', data).model.documents[1].id, second.id)
+  assert.equal(request('GET', data).model.documents[0].id, second.id)
   request('POST', data, { '_remove-document': second.id })
-  assert.deepEqual(request('GET', data).model.documents.map((document) => document.status), ['removed', 'removed'])
+  assert.deepEqual(request('GET', data).model.documents, [])
   assert.deepEqual(data['catch-cert-uploaded-files'], [])
 })
 
@@ -175,13 +172,11 @@ test('failed attempts can be removed and an unknown removal is explicitly report
   assert.equal(request('POST', data, { '_remove-document': 'missing' }).status, 400)
   assert.deepEqual(data['uploaded-documents'], saved)
   request('POST', data, { '_remove-document': saved[0].id })
-  assert.deepEqual(data['uploaded-documents'], [{
-    id: saved[0].id, filename: saved[0].filename, uploadedAt: saved[0].uploadedAt, status: 'removed'
-  }])
+  assert.deepEqual(data['uploaded-documents'], [])
   assert.equal(request('POST', data, { '_remove-document': saved[0].id }).status, 400)
 })
 
-test('removed files are hidden by default, can be shown without JavaScript and cannot be used to continue', () => {
+test('removed files are deleted from the session and cannot be used to continue', () => {
   const nunjucks = createRequire(require.resolve('govuk-prototype-kit'))('nunjucks')
   const root = path.resolve(__dirname, '../../../..')
   const env = new nunjucks.Environment(new nunjucks.FileSystemLoader([
@@ -191,48 +186,38 @@ test('removed files are hidden by default, can be shown without JavaScript and c
   upload(data, [file('removed.pdf')])
   const original = data['uploaded-documents'][0]
   const render = (model) => env.renderString(
-    '{% from "app/views/components/document-table.njk" import renderDocumentTable with context %}{{ renderDocumentTable(documents, "upload-form", "upload", showRemovedDocuments) }}',
+    '{% from "app/views/components/document-table.njk" import renderDocumentTable with context %}{{ renderDocumentTable(documents, "upload-form") }}',
     { ...model, basePath: '/part1/v5' }
   )
   const activeView = render(request('GET', data).model)
   assert.match(activeView, /form="document-table-filter" formmethod="post" name="_remove-document"/)
   request('POST', data, { '_remove-document': original.id })
   const defaultView = render(request('GET', data).model)
-  assert.match(defaultView, /data-removed-document hidden/)
-  assert.match(defaultView, /data-no-visible-documents>/)
-  assert.match(defaultView, /form="document-table-filter"/)
-  assert.match(defaultView, /Update table/)
-  assert.ok(defaultView.indexOf('Uploaded documents</h2>') < defaultView.indexOf('Show removed files'))
-  assert.ok(defaultView.indexOf('Show removed files') < defaultView.indexOf('<table'))
-  const shown = render(request('GET', data, {}, { '_show-removed': 'yes' }).model)
-  assert.match(shown, /data-removed-document>/)
-  assert.match(shown, /data-no-visible-documents hidden/)
-  assert.match(shown, /Removed/)
-  assert.doesNotMatch(shown, /name="_remove-document"/)
+  assert.doesNotMatch(defaultView, /removed\.pdf|Show removed files|data-removed-document/)
+  assert.deepEqual(data['uploaded-documents'], [])
   assert.equal(request('POST', data, { '_upload-action': 'continue' }).model.uploadError, 'Upload at least one document successfully before continuing')
 })
 
-test('removing a file retains the current show removed selection, including on errors', () => {
+test('removing one of several files restores focus to the remaining table', () => {
   const data = {}
   upload(data, [file('first.pdf'), file('second.pdf')])
   const [first, second] = data['uploaded-documents']
-  const shown = request('POST', data, {
-    '_remove-document': first.id, '_show-removed': 'yes', '_upload-scroll-y': '540'
+  const result = request('POST', data, {
+    '_remove-document': first.id, '_upload-scroll-y': '540'
   })
-  assert.equal(shown.location, '/upload-documents?_show-removed=yes')
-  assert.equal(shown.model.showRemovedDocuments, true)
-  assert.equal(shown.model.uploadScrollY, 540)
-  assert.equal(shown.model.uploadScrollTarget, 'documents')
-  assert.equal(shown.model.documents[0].status, 'removed')
+  assert.equal(result.location, '/upload-documents')
+  assert.equal(result.model.uploadScrollY, 540)
+  assert.equal(result.model.uploadScrollTarget, 'documents')
+  assert.equal(result.model.documents[0].id, second.id)
+})
 
-  const error = request('POST', data, { '_remove-document': 'missing', '_show-removed': 'yes' })
-  assert.equal(error.status, 400)
-  assert.equal(error.model.showRemovedDocuments, true)
-
-  const hidden = request('POST', data, { '_remove-document': second.id })
-  assert.equal(hidden.location, '/upload-documents')
-  assert.equal(hidden.model.showRemovedDocuments, false)
-  assert.equal(request('GET', data).model.showRemovedDocuments, false)
+test('older sessions discard previously removed records without affecting retained uploads', () => {
+  const data = { 'uploaded-documents': [
+    { id: 'old', filename: 'old.pdf', uploadedAt: null, status: 'removed' },
+    { id: 'current', filename: 'current.pdf', uploadedAt: null, status: 'uploaded' }
+  ] }
+  assert.deepEqual(request('GET', data).model.documents.map(({ id }) => id), ['current'])
+  assert.deepEqual(data['uploaded-documents'].map(({ id }) => id), ['current'])
 })
 
 test('upload dates use chronological sort values, including missing dates', () => {
@@ -346,7 +331,7 @@ test('further batches, refresh and removal preserve the deadlines of files alrea
   request('GET', data)
   request('POST', data, { '_remove-document': data['uploaded-documents'][1].id })
   assert.deepEqual(data['uploaded-documents'][0], first)
-  assert.equal(data['uploaded-documents'][1].status, 'removed')
+  assert.equal(data['uploaded-documents'].length, 1)
 })
 
 test('upload timers update progress and block early continuation with an error without disabling the button or blocking Remove', () => {

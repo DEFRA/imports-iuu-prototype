@@ -2800,9 +2800,6 @@ const renderDocumentUpload = (req, res, errorList = []) => {
   delete data['document-upload-scroll-target']
   return res.render('part1/extraction/upload-documents', {
     documents: getUploadTableRows(data),
-    showRemovedDocuments: req.body?.['_remove-document']
-      ? req.body['_show-removed'] === 'yes'
-      : req.query['_show-removed'] === 'yes',
     uploadScrollY,
     uploadScrollTarget,
     hasErrors: errorList.length > 0,
@@ -2831,13 +2828,12 @@ router.post('/upload-documents', (req, res) => {
   }
 
   if (req.body['_remove-document']) {
-    const index = documents.findIndex((document) => document.id === req.body['_remove-document'] && document.status !== 'removed')
+    const index = documents.findIndex((document) => document.id === req.body['_remove-document'])
     if (index === -1) return showError('This document could not be found. Refresh the page and try again.')
-    const { id, filename, uploadedAt } = documents[index]
-    documents[index] = { id, filename, uploadedAt, status: 'removed' }
+    documents.splice(index, 1)
     syncUploadedFileNames(data)
-    saveScrollPosition('documents')
-    return res.redirect('/upload-documents' + (req.body['_show-removed'] === 'yes' ? '?_show-removed=yes' : ''))
+    saveScrollPosition(documents.length ? 'documents' : 'upload')
+    return res.redirect('/upload-documents')
   }
 
   const batch = readUploadBatch(req.body)

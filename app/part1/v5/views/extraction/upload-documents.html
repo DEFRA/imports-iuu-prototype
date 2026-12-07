@@ -72,7 +72,7 @@
   <div class="govuk-grid-row">
     <div class="govuk-grid-column-full">
       {% if documents.length %}
-        {{ renderDocumentTable(documents, "document-upload-form", "upload", showRemovedDocuments) }}
+        {{ renderDocumentTable(documents, "document-upload-form") }}
         <p class="govuk-body">You can continue with successfully uploaded files. Failed files will not be analysed and will remain listed here.</p>
       {% endif %}
     </div>

@@ -46,6 +46,11 @@ const readUploadBatch = (body) => {
 
 const getUploadDocuments = (data) => {
   if (!Array.isArray(data['uploaded-documents'])) data['uploaded-documents'] = []
+  for (let index = data['uploaded-documents'].length - 1; index >= 0; index--) {
+    if (data['uploaded-documents'][index].status === 'removed') {
+      data['uploaded-documents'].splice(index, 1)
+    }
+  }
   for (const document of data['uploaded-documents']) {
     // Older draft sessions stored filenames without upload metadata.
     if (!document.id) {
@@ -112,8 +117,8 @@ const formatUploadDate = (uploadedAt) => uploadedAt
 const getUploadTableRows = (data, now = new Date()) => getUploadDocuments(data).map((document) => ({
   ...document,
   uploadTransitionEndsAt: document.uploadTransitionEndsAt > now.getTime() ? document.uploadTransitionEndsAt : undefined,
-  statusLabel: document.status === 'removed' ? 'Removed' : document.status === 'uploaded' ? 'Uploaded' : 'Failed',
-  statusClass: document.status === 'removed' ? 'govuk-tag--grey' : document.status === 'uploaded' ? 'govuk-tag--green' : 'govuk-tag--red',
+  statusLabel: document.status === 'uploaded' ? 'Uploaded' : 'Failed',
+  statusClass: document.status === 'uploaded' ? 'govuk-tag--green' : 'govuk-tag--red',
   uploadedAtSortValue: document.uploadedAt ? Date.parse(document.uploadedAt) : -1,
   uploadedAtDisplay: formatUploadDate(document.uploadedAt)
 }))
