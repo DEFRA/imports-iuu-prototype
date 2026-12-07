@@ -1,5 +1,8 @@
 const govukPrototypeKit = require('govuk-prototype-kit')
 const router = govukPrototypeKit.requests.setupRouter()
+const { configureVersionedViews } = require('./versioned-view-loader')
+
+router.use(configureVersionedViews)
 
 router.get('/', (req, res) => {
   res.render('index')

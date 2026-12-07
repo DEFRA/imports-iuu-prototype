@@ -232,6 +232,14 @@ To view them in your command line run:
 npm run
 ```
 
+Prototype Kit 14.0.5 and MOJ Frontend 12.0.2 use MOJ's dedicated Prototype Kit
+Sass entry point. The start scripts do not require a `SASS_PATH` workaround.
+
+The application registers a scoped Nunjucks loader for its versioned view
+directories and shared views. This supports the existing template paths under
+Prototype Kit 14.0.5 without allowing templates to load application data or
+other files outside those directories.
+
 ## Updating dependencies
 
 To update dependencies use [npm-check-updates](https://github.com/raineorshine/npm-check-updates):

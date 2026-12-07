@@ -1,205 +1,155 @@
 {% extends "app/part1/v5/views/layouts/main.html" %}
+{% from "govuk/components/error-summary/macro.njk" import govukErrorSummary %}
+{% from "govuk/components/file-upload/macro.njk" import govukFileUpload %}
+{% from "app/views/components/document-table.njk" import renderDocumentTable with context %}
 
-{% set pageName="Upload your documents" %}
+{% set pageName = ("Error: " if hasErrors else "") + "Upload your documents" %}
 
 {% block content %}
-
-<style>
-  .prototype-upload-drop-zone {
-    border: 2px dashed #505a5f;
-    padding: 20px;
-    background: #f3f2f1;
-  }
-</style>
-
 <div class="govuk-grid-row">
   <div class="govuk-grid-column-two-thirds">
     {% if hasErrors %}
+      {{ govukErrorSummary({ titleText: "There is a problem", errorList: errorList, classes: "document-upload-feedback" }) }}
+    {% endif %}
+    <div hidden data-upload-pending-error>
       {{ govukErrorSummary({
         titleText: "There is a problem",
-        errorList: errorList
+        errorList: [{
+          text: "Wait for all files to finish uploading before continuing",
+          href: "#document-upload-form-documents"
+        }],
+        classes: "document-upload-feedback",
+        disableAutoFocus: true
       }) }}
-    {% endif %}
+    </div>
 
     <span class="govuk-caption-l">Import notification</span>
     <h1 class="govuk-heading-l">Supporting documents</h1>
-
     <p class="govuk-body">Upload the documents that support your seafood import notification.</p>
-
     <p class="govuk-body">We'll use your documents to help complete parts of your notification automatically.</p>
-
-    <p class="govuk-body">You can upload one or more documents at the same time.</p>
+    <p class="govuk-body">You can upload up to 20 files at a time. You can add more files in another batch.</p>
 
     <h2 class="govuk-heading-m">Documents to upload</h2>
-
     <p class="govuk-body">You should upload any documents that support this import, including:</p>
-
     <ul class="govuk-list govuk-list--bullet">
       <li>Catch Certificates</li>
       <li>Processing Statements</li>
       <li>Non-Manipulation Declarations</li>
       <li>any other relevant supporting documentation</li>
     </ul>
-
     <p class="govuk-body">The Port Health Authority may ask for additional information if further evidence is needed.</p>
-
-    <form action="{{ basePath }}/upload-documents" method="post" data-document-upload-form>
-      <div class="govuk-form-group{% if errorMap['file-upload-1'] %} govuk-form-group--error{% endif %}">
-        {% if errorMap['file-upload-1'] %}
-          {{ govukFileUpload({
-            id: "file-upload-1",
-            name: "fileUpload1",
-            label: {
-              text: "Upload your documents",
-              classes: "govuk-label--m"
-            },
-            hint: {
-              html: "Upload files in PDF, JPEG or PNG format.<br><br>Maximum file size: 10MB per file."
-            },
-            chooseFilesButtonText: "Choose files",
-            multiple: true,
-            attributes: {
-              accept: ".pdf,.jpg,.jpeg,.png",
-              "data-document-upload-input": ""
-            },
-            errorMessage: {
-              text: errorMap['file-upload-1']
-            },
-            javascript: true
-          }) }}
-        {% else %}
-          {{ govukFileUpload({
-            id: "file-upload-1",
-            name: "fileUpload1",
-            label: {
-              text: "Upload your documents",
-              classes: "govuk-label--m"
-            },
-            hint: {
-              html: "Upload files in PDF, JPEG or PNG format.<br><br>Maximum file size: 10MB per file."
-            },
-            chooseFilesButtonText: "Choose files",
-            multiple: true,
-            attributes: {
-              accept: ".pdf,.jpg,.jpeg,.png",
-              "data-document-upload-input": ""
-            },
-            javascript: true
-          }) }}
-        {% endif %}
-      </div>
-
-      <section data-uploaded-documents-section{% if not (data['uploaded-documents'] and (data['uploaded-documents'] | length)) %} hidden{% endif %}>
-        <h2 class="govuk-heading-m">Uploaded documents</h2>
-        <dl class="govuk-summary-list" data-uploaded-documents-list>
-          {% if data['uploaded-documents'] and (data['uploaded-documents'] | length) %}
-          {% for file in data['uploaded-documents'] %}
-            <div class="govuk-summary-list__row" data-uploaded-document>
-              <dt class="govuk-summary-list__key">{{ file.filename }}</dt>
-              <dd class="govuk-summary-list__actions">
-                <button class="govuk-button govuk-button--secondary govuk-!-margin-bottom-0" type="button" data-remove-uploaded-document>
-                  Remove<span class="govuk-visually-hidden"> {{ file.filename }}</span>
-                </button>
-                <input type="hidden" name="uploaded-document-name" value="{{ file.filename }}">
-              </dd>
-            </div>
-          {% endfor %}
-          {% endif %}
-        </dl>
-      </section>
-
-      <h2 class="govuk-heading-m">After you upload</h2>
-
-      <p class="govuk-body">We'll analyse your documents and extract information where possible.</p>
-
-      <p class="govuk-body">You'll be able to check and confirm the information used is correct before submitting your import notification.</p>
-
-      <button class="govuk-button" data-module="govuk-button">
-        Save and continue
-      </button>
-    </form>
-
   </div>
 </div>
 
-<script>
-  document.addEventListener('DOMContentLoaded', function () {
-    var form = document.querySelector('[data-document-upload-form]')
-    if (!form) return
+<form id="document-table-filter" action="{{ basePath }}/upload-documents" method="get">
+  <input type="hidden" name="_upload-scroll-y" value="" data-upload-scroll-position>
+</form>
+<form id="document-upload-form" action="{{ basePath }}/upload-documents" method="post" data-document-upload-form data-upload-scroll-y="{{ uploadScrollY }}" data-upload-scroll-target="{{ uploadScrollTarget }}">
+  <p class="govuk-visually-hidden" role="status" aria-atomic="true" data-upload-progress></p>
+  <div class="govuk-grid-row">
+    <div class="govuk-grid-column-two-thirds">
+      <p class="govuk-hint">Prototype only: file contents are not uploaded or stored.</p>
+      <noscript>
+        <p class="govuk-inset-text">In this prototype, file-size checks require JavaScript. Only filenames and file types can be checked without it.</p>
+      </noscript>
+      {{ govukFileUpload({
+        id: "file-upload-1",
+        name: "_document-files",
+        label: { text: "Upload your documents", classes: "govuk-label--m" },
+        hint: { html: "Upload files in PDF, JPEG or PNG format.<br>Maximum file size: 10MB per file. Select no more than 20 files at a time." },
+        chooseFilesButtonText: "Choose files",
+        multiple: true,
+        attributes: { accept: ".pdf,.jpg,.jpeg,.png", "data-document-upload-input": "" },
+        errorMessage: { text: uploadError } if uploadError,
+        javascript: true
+      }) }}
+      <input type="hidden" name="_upload-files" value="" data-upload-files>
+      <input type="hidden" name="_upload-scroll-y" value="" data-upload-scroll-position>
+      <button class="govuk-button govuk-button--secondary" type="submit" name="_upload-action" value="add" data-add-documents data-module="govuk-button">Add documents</button>
+    </div>
+  </div>
 
-    var fileInput = form.querySelector('[data-document-upload-input]')
-    var section = form.querySelector('[data-uploaded-documents-section]')
-    var list = form.querySelector('[data-uploaded-documents-list]')
+  <div class="govuk-grid-row">
+    <div class="govuk-grid-column-full">
+      {% if documents.length %}
+        {{ renderDocumentTable(documents, "document-upload-form") }}
+        <p class="govuk-body">You can continue with successfully uploaded files. Failed files will not be analysed and will remain listed here.</p>
+      {% endif %}
+    </div>
+  </div>
 
-    function updateSectionVisibility () {
-      section.hidden = !list.querySelector('[data-uploaded-document]')
-    }
+  <div class="govuk-grid-row">
+    <div class="govuk-grid-column-two-thirds">
+      <h2 class="govuk-heading-m">After you upload</h2>
+      <p class="govuk-body">We'll analyse your documents and extract information where possible.</p>
+      <p class="govuk-body">You'll be able to check and confirm the information used is correct before submitting your import notification.</p>
+      <button class="govuk-button" type="submit" name="_upload-action" value="continue" data-module="govuk-button">Save and continue</button>
+    </div>
+  </div>
+</form>
+{% endblock %}
 
-    function removeDocument (event) {
-      var row = event.currentTarget.closest('[data-uploaded-document]')
-      if (row) row.remove()
-      updateSectionVisibility()
-    }
-
-    function addDocument (filename) {
-      var row = document.createElement('div')
-      row.className = 'govuk-summary-list__row'
-      row.setAttribute('data-uploaded-document', '')
-
-      var name = document.createElement('dt')
-      name.className = 'govuk-summary-list__key'
-      name.textContent = filename
-
-      var actions = document.createElement('dd')
-      actions.className = 'govuk-summary-list__actions'
-
-      var removeButton = document.createElement('button')
-      removeButton.className = 'govuk-button govuk-button--secondary govuk-!-margin-bottom-0'
-      removeButton.type = 'button'
-      removeButton.setAttribute('data-remove-uploaded-document', '')
-      removeButton.appendChild(document.createTextNode('Remove'))
-
-      var visuallyHiddenName = document.createElement('span')
-      visuallyHiddenName.className = 'govuk-visually-hidden'
-      visuallyHiddenName.textContent = ' ' + filename
-      removeButton.appendChild(visuallyHiddenName)
-      removeButton.addEventListener('click', removeDocument)
-      actions.appendChild(removeButton)
-
-      var hiddenName = document.createElement('input')
-      hiddenName.type = 'hidden'
-      hiddenName.name = 'uploaded-document-name'
-      hiddenName.value = filename
-
-      row.appendChild(name)
-      actions.appendChild(hiddenName)
-      row.appendChild(actions)
-      list.appendChild(row)
-    }
-
-    form.querySelectorAll('[data-remove-uploaded-document]').forEach(function (button) {
-      button.addEventListener('click', removeDocument)
-    })
-
-    fileInput.addEventListener('change', function () {
-      Array.from(fileInput.files || []).forEach(function (file) {
-        addDocument(file.name)
-      })
-
-      if (fileInput.files && fileInput.files.length) {
-        var errorSummary = document.querySelector('.govuk-error-summary')
-        var formGroup = fileInput.closest('.govuk-form-group')
-        var errorMessage = formGroup && formGroup.querySelector('.govuk-error-message')
-
-        if (errorSummary) errorSummary.remove()
-        if (formGroup) formGroup.classList.remove('govuk-form-group--error')
-        if (errorMessage) errorMessage.remove()
+{% block bodyEnd %}
+  {{ super() }}
+  <script>
+    document.addEventListener('DOMContentLoaded', function () {
+      const form = document.querySelector('[data-document-upload-form]')
+      const filterForm = document.querySelector('#document-table-filter')
+      const input = form.querySelector('[data-document-upload-input]')
+      const addButton = form.querySelector('[data-add-documents]')
+      const pending = new Set(form.querySelectorAll('[data-upload-transition-ends-at]'))
+      const progress = form.querySelector('[data-upload-progress]')
+      const updateProgress = function () {
+        progress.textContent = pending.size
+          ? pending.size + (pending.size === 1 ? ' file is uploading.' : ' files are uploading.')
+          : "Uploads finished. Check each file's status before continuing."
       }
-
-      fileInput.value = ''
-      updateSectionVisibility()
+      if (pending.size) updateProgress()
+      pending.forEach(function (status) {
+        window.setTimeout(function () {
+          status.removeAttribute('data-upload-transition-ends-at')
+          status.closest('td').dataset.sortValue = status.dataset.uploadFinalStatus
+          pending.delete(status)
+          updateProgress()
+        }, Math.max(0, Number(status.dataset.uploadTransitionEndsAt) - Date.now()))
+      })
+      addButton.classList.add('govuk-!-display-none')
+      if (form.dataset.uploadScrollY !== '') {
+        window.requestAnimationFrame(function () {
+          window.scrollTo(0, Number(form.dataset.uploadScrollY))
+          const focusTarget = form.dataset.uploadScrollTarget === 'documents'
+            ? form.querySelector('#document-upload-form-documents')
+            : form.querySelector('.govuk-file-upload-button')
+          focusTarget?.focus({ preventScroll: true })
+        })
+      }
+      filterForm.addEventListener('submit', function (event) {
+        if (event.submitter && event.submitter.name === '_remove-document') {
+          filterForm.querySelector('[data-upload-scroll-position]').value = String(Math.round(window.scrollY))
+        }
+      })
+      form.addEventListener('submit', function (event) {
+        if (event.submitter?.value !== 'add' && pending.size) {
+          event.preventDefault()
+          const error = document.querySelector('[data-upload-pending-error]')
+          error.hidden = false
+          const summary = error.querySelector('.govuk-error-summary')
+          summary.setAttribute('tabindex', '-1')
+          summary.focus()
+          if (!document.title.startsWith('Error: ')) document.title = 'Error: ' + document.title
+          return
+        }
+        form.querySelector('[data-upload-scroll-position]').value = String(Math.round(window.scrollY))
+        form.querySelector('[data-upload-files]').value = JSON.stringify(
+          Array.from(input.files, function (file) {
+            return { name: file.name, size: file.size, type: file.type }
+          })
+        )
+        input.disabled = true
+      })
+      input.addEventListener('change', function () {
+        if (input.files.length) form.requestSubmit(addButton)
+      })
     })
-  })
-</script>
-
+  </script>
 {% endblock %}
