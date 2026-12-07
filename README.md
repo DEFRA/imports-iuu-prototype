@@ -232,9 +232,13 @@ To view them in your command line run:
 npm run
 ```
 
-The start scripts set `SASS_PATH=node_modules` so Prototype Kit 14 can resolve
-MOJ Frontend's GOV.UK Sass imports. These scripts require a POSIX-compatible
-shell, such as those on macOS and Linux.
+Prototype Kit 14.0.5 and MOJ Frontend 12.0.2 use MOJ's dedicated Prototype Kit
+Sass entry point. The start scripts do not require a `SASS_PATH` workaround.
+
+The application registers a scoped Nunjucks loader for its versioned view
+directories and shared views. This supports the existing template paths under
+Prototype Kit 14.0.5 without allowing templates to load application data or
+other files outside those directories.
 
 ## Updating dependencies
 
